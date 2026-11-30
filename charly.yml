@@ -97,14 +97,22 @@ ai-toolkit:
             # ComfyUI pod mounts at models/loras — a nested mount over this volume.
             - name: workspace
               path: "/workspace"
+            # The LoRA shelf, shared across deployments like ComfyUI's: the train output one pod
+            # writes is what the other reads. Declared here so a deploy may place it (D-VOL-1/D-VOL-2).
+            - name: shared-loras
+              path: "/workspace/shared-loras"
+              sharing: shared
             # The XDG cache home. A training run pulls the Z-Image base, its text encoder and
             # tokenizer/VAE through HuggingFace (`diffusers` + `huggingface_hub`, HF_HOME
             # defaulting to $XDG_CACHE_HOME/huggingface) and torch's downloads through TORCH_HOME
             # (default $XDG_CACHE_HOME/torch). With no volume there, every re-created container
             # re-downloads those multi-GB weights. One volume over the cache home covers both,
             # and no HF_HOME/TORCH_HOME is pinned: both derive from HOME, the image home.
+            # The cache is `sharing: shared` (D-VOL-1): one store per image box, so a re-created or
+            # sibling deployment re-uses the multi-GB downloads instead of fetching them again.
             - name: cache
               path: "~/.cache"
+              sharing: shared
         service:
             # TWO services, not one `concurrently` wrapper: the UI server and its job worker fail
             # and restart independently, and supervisord tracks two real PIDs instead of one wrapper
