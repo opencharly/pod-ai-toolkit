@@ -450,9 +450,43 @@ check-cachyos-ai-toolkit-pod:
         image: ai-toolkit-cdi
         disposable: true
         lifecycle: dev
+        # The shared LoRA shelf, placed from a disposable host dir: the marker check below proves
+        # the layer's declared path is the mount point.
+        volume:
+            - name: shared-loras
+              type: bind
+              host: /tmp/charly-check-loras
         description: Sole proof the CachyOS GPU AI Toolkit training pod composes and serves on the Arch CUDA base. Builds and deploys the ai-toolkit-cdi pod and runs the inherited candy + dbus baked checks AND the shipping candy's own contract — the pinned upstream COMMIT (ai-toolkit publishes no tags), PyTorch seeing the real GPU, the diffusers revision carrying ZImagePipeline, the Z-Image model handler reporting arch=zimage, both supervised services (the UI server and its job worker) reaching RUNNING, the state tree spliced into the volume by symlink, and the shared LoRA shelf existing at the path pod-comfyui mounts as its models/loras.
         requires_shared: [nvidia-gpu]
         plan:
+            - check: "the image's label carries the sharing contract — `charly box inspect` reports sharing: shared for both the training `cache` and the `shared-loras` shelf (a pre-change image carries no sharing, so this FAILS without the change)"
+              id: ai-toolkit-stores-shared
+              context:
+                - runtime
+              exit_status: 0
+              stdout:
+                - contains: "\"sharing\": \"shared\""
+              command:
+                in_container: false
+                command: ${CHARLY_BIN} box inspect ai-toolkit-cdi
+            - check: the shared LoRA shelf is mounted at the layer's declared path — a marker written into the shelf's host store appears at /workspace/shared-loras
+              id: ai-toolkit-loras-mounted
+              context:
+                - runtime
+              exit_status: 0
+              stdout:
+                - contains: AI-TOOLKIT-LORAS-MOUNTED-OK
+              command:
+                in_container: false
+                command: |
+                    set -eu
+                    shelf=/tmp/charly-check-loras
+                    mkdir -p "$shelf"
+                    marker=.charly-loras-probe
+                    : > "$shelf/$marker"
+                    ${CHARLY_BIN} cmd check-cachyos-ai-toolkit-pod "test -f /workspace/shared-loras/$marker"
+                    rm -f "$shelf/$marker"
+                    echo AI-TOOLKIT-LORAS-MOUNTED-OK
             - check: both supervised services reach RUNNING — the UI server and the job worker
               # Two services, so a dead worker cannot hide behind a live UI. supervisorctl
               # reports the STATE by name, which is the thing that matters: a FATAL worker
