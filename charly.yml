@@ -450,12 +450,10 @@ check-cachyos-ai-toolkit-pod:
         image: ai-toolkit-cdi
         disposable: true
         lifecycle: dev
-        # The shared LoRA shelf, placed from a disposable host dir: the marker check below proves
-        # the layer's declared path is the mount point.
-        volume:
-            - name: shared-loras
-              type: bind
-              host: /tmp/charly-check-loras
+        # NO volume placement for `shared-loras`: the declaration's own realization is what this
+        # bed must prove — one box-wide NAMED volume per image box, created by the engine at start.
+        # A bind here would test the operator's host dir instead of the shared contract (and a
+        # /tmp bind source does not survive a reboot, which failed a run).
         description: Sole proof the CachyOS GPU AI Toolkit training pod composes and serves on the Arch CUDA base. Builds and deploys the ai-toolkit-cdi pod and runs the inherited candy + dbus baked checks AND the shipping candy's own contract — the pinned upstream COMMIT (ai-toolkit publishes no tags), PyTorch seeing the real GPU, the diffusers revision carrying ZImagePipeline, the Z-Image model handler reporting arch=zimage, both supervised services (the UI server and its job worker) reaching RUNNING, the state tree spliced into the volume by symlink, and the shared LoRA shelf existing at the path pod-comfyui mounts as its models/loras.
         requires_shared: [nvidia-gpu]
         plan:
@@ -469,23 +467,22 @@ check-cachyos-ai-toolkit-pod:
               command:
                 in_container: false
                 command: ${CHARLY_BIN} box inspect ai-toolkit-cdi
-            - check: the shared LoRA shelf is mounted at the layer's declared path — a marker written into the shelf's host store appears at /workspace/shared-loras
+            - check: the shared LoRA shelf is realized as ONE box-wide named volume — `charly volume list` reports charly-shared-ai-toolkit-cdi-shared-loras with the (shared) marker, and the container can write into /workspace/shared-loras
               id: ai-toolkit-loras-mounted
               context:
                 - runtime
               exit_status: 0
               stdout:
+                - contains: charly-shared-ai-toolkit-cdi-shared-loras
+                - contains: (shared)
                 - contains: AI-TOOLKIT-LORAS-MOUNTED-OK
               command:
                 in_container: false
                 command: |
                     set -eu
-                    shelf=/tmp/charly-check-loras
-                    mkdir -p "$shelf"
-                    marker=.charly-loras-probe
-                    : > "$shelf/$marker"
-                    ${CHARLY_BIN} cmd check-cachyos-ai-toolkit-pod "test -f /workspace/shared-loras/$marker"
-                    rm -f "$shelf/$marker"
+                    ${CHARLY_BIN} volume list check-cachyos-ai-toolkit-pod | grep -q 'charly-shared-ai-toolkit-cdi-shared-loras'
+                    ${CHARLY_BIN} volume list check-cachyos-ai-toolkit-pod | grep -q '(shared)'
+                    ${CHARLY_BIN} cmd check-cachyos-ai-toolkit-pod "echo ok > /workspace/shared-loras/.charly-probe && cat /workspace/shared-loras/.charly-probe"
                     echo AI-TOOLKIT-LORAS-MOUNTED-OK
             - check: both supervised services reach RUNNING — the UI server and the job worker
               # Two services, so a dead worker cannot hide behind a live UI. supervisorctl
