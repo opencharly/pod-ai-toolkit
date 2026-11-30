@@ -459,7 +459,7 @@ check-cachyos-ai-toolkit-pod:
         description: Sole proof the CachyOS GPU AI Toolkit training pod composes and serves on the Arch CUDA base. Builds and deploys the ai-toolkit-cdi pod and runs the inherited candy + dbus baked checks AND the shipping candy's own contract — the pinned upstream COMMIT (ai-toolkit publishes no tags), PyTorch seeing the real GPU, the diffusers revision carrying ZImagePipeline, the Z-Image model handler reporting arch=zimage, both supervised services (the UI server and its job worker) reaching RUNNING, the state tree spliced into the volume by symlink, and the shared LoRA shelf existing at the path pod-comfyui mounts as its models/loras.
         requires_shared: [nvidia-gpu]
         plan:
-            - check: "the image's label carries the sharing contract — `charly box inspect` reports sharing: shared for both the training `cache` and the `shared-loras` shelf (a pre-change image carries no sharing, so this FAILS without the change)"
+            - check: "the box's RESOLVED volume contract carries the sharing — `charly box inspect` reports both the training `cache` and the `shared-loras` shelf with sharing: shared, which is the declaration that writes the image's `ai.opencharly.volume` label (drop either `sharing: shared` and this FAILS)"
               id: ai-toolkit-stores-shared
               context:
                 - runtime
