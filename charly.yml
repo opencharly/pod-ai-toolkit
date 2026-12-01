@@ -97,14 +97,22 @@ ai-toolkit:
             # ComfyUI pod mounts at models/loras — a nested mount over this volume.
             - name: workspace
               path: "/workspace"
+            # The LoRA shelf, shared across deployments like ComfyUI's: the train output one pod
+            # writes is what the other reads. Declared here so a deploy may place it (D-VOL-1/D-VOL-2).
+            - name: shared-loras
+              path: "/workspace/shared-loras"
+              sharing: shared
             # The XDG cache home. A training run pulls the Z-Image base, its text encoder and
             # tokenizer/VAE through HuggingFace (`diffusers` + `huggingface_hub`, HF_HOME
             # defaulting to $XDG_CACHE_HOME/huggingface) and torch's downloads through TORCH_HOME
             # (default $XDG_CACHE_HOME/torch). With no volume there, every re-created container
             # re-downloads those multi-GB weights. One volume over the cache home covers both,
             # and no HF_HOME/TORCH_HOME is pinned: both derive from HOME, the image home.
+            # The cache is `sharing: shared` (D-VOL-1): one store per image box, so a re-created or
+            # sibling deployment re-uses the multi-GB downloads instead of fetching them again.
             - name: cache
               path: "~/.cache"
+              sharing: shared
         service:
             # TWO services, not one `concurrently` wrapper: the UI server and its job worker fail
             # and restart independently, and supervisord tracks two real PIDs instead of one wrapper
@@ -442,9 +450,39 @@ check-cachyos-ai-toolkit-pod:
         image: ai-toolkit-cdi
         disposable: true
         lifecycle: dev
+        # NO volume placement for `shared-loras`: the declaration's own realization is what this
+        # bed must prove — one box-wide NAMED volume per image box, created by the engine at start.
+        # A bind here would test the operator's host dir instead of the shared contract (and a
+        # /tmp bind source does not survive a reboot, which failed a run).
         description: Sole proof the CachyOS GPU AI Toolkit training pod composes and serves on the Arch CUDA base. Builds and deploys the ai-toolkit-cdi pod and runs the inherited candy + dbus baked checks AND the shipping candy's own contract — the pinned upstream COMMIT (ai-toolkit publishes no tags), PyTorch seeing the real GPU, the diffusers revision carrying ZImagePipeline, the Z-Image model handler reporting arch=zimage, both supervised services (the UI server and its job worker) reaching RUNNING, the state tree spliced into the volume by symlink, and the shared LoRA shelf existing at the path pod-comfyui mounts as its models/loras.
         requires_shared: [nvidia-gpu]
         plan:
+            - check: "BOTH storages are mounted from their OWN box-wide named volume — the running deployment's mounts carry charly-shared-ai-toolkit-cdi-cache=/home/user/.cache AND charly-shared-ai-toolkit-cdi-shared-loras=/workspace/shared-loras, so dropping either declaration leaves that mount's per-deploy name and this FAILS"
+              id: ai-toolkit-stores-shared
+              context:
+                - runtime
+              exit_status: 0
+              stdout:
+                - contains: charly-shared-ai-toolkit-cdi-cache=/home/user/.cache
+                - contains: charly-shared-ai-toolkit-cdi-shared-loras=/workspace/shared-loras
+                - contains: AI-TOOLKIT-STORES-SHARED-OK
+              command:
+                in_container: false
+                # A READ-ONLY probe of the running deployment's own mounts (the same artifact class
+                # as an image-label inspect; it operates nothing). `volume list` alone cannot
+                # discriminate: it reports every box-shared volume PRESENT in the engine, so a
+                # stale shared volume left by an earlier run keeps it green even when the
+                # declaration is gone (measured: the mutated-tree run passed). The mount pair
+                # binds name->destination for THIS container, and a deployment without the
+                # declaration mounts the per-deploy name instead.
+                command: |
+                    set -eu
+                    mounts=$(podman inspect charly-check-cachyos-ai-toolkit-pod --format '{{range .Mounts}}{{.Name}}={{.Destination}}{{"\n"}}{{end}}')
+                    echo "$mounts"
+                    echo "$mounts" | grep -q '^charly-shared-ai-toolkit-cdi-cache=/home/user/.cache$'
+                    echo "$mounts" | grep -q '^charly-shared-ai-toolkit-cdi-shared-loras=/workspace/shared-loras$'
+                    ${CHARLY_BIN} cmd check-cachyos-ai-toolkit-pod "echo ok > /workspace/shared-loras/.charly-probe && cat /workspace/shared-loras/.charly-probe"
+                    echo AI-TOOLKIT-STORES-SHARED-OK
             - check: both supervised services reach RUNNING — the UI server and the job worker
               # Two services, so a dead worker cannot hide behind a live UI. supervisorctl
               # reports the STATE by name, which is the thing that matters: a FATAL worker
