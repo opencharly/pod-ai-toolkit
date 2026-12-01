@@ -457,16 +457,26 @@ check-cachyos-ai-toolkit-pod:
         description: Sole proof the CachyOS GPU AI Toolkit training pod composes and serves on the Arch CUDA base. Builds and deploys the ai-toolkit-cdi pod and runs the inherited candy + dbus baked checks AND the shipping candy's own contract — the pinned upstream COMMIT (ai-toolkit publishes no tags), PyTorch seeing the real GPU, the diffusers revision carrying ZImagePipeline, the Z-Image model handler reporting arch=zimage, both supervised services (the UI server and its job worker) reaching RUNNING, the state tree spliced into the volume by symlink, and the shared LoRA shelf existing at the path pod-comfyui mounts as its models/loras.
         requires_shared: [nvidia-gpu]
         plan:
-            - check: "the box's RESOLVED volume contract carries the sharing — `charly box inspect` reports both the training `cache` and the `shared-loras` shelf with sharing: shared, which is the declaration that writes the image's `ai.opencharly.volume` label (drop either `sharing: shared` and this FAILS)"
+            - check: "BOTH storages are realized as their OWN box-wide named volume — `charly volume list` reports charly-shared-ai-toolkit-cdi-cache AND charly-shared-ai-toolkit-cdi-shared-loras with the (shared) marker, so dropping either declaration leaves that volume's per-deploy name and this FAILS"
               id: ai-toolkit-stores-shared
               context:
                 - runtime
               exit_status: 0
               stdout:
-                - contains: "\"sharing\": \"shared\""
+                - contains: charly-shared-ai-toolkit-cdi-cache
+                - contains: charly-shared-ai-toolkit-cdi-shared-loras
+                - contains: (shared)
+                - contains: AI-TOOLKIT-STORES-SHARED-OK
               command:
                 in_container: false
-                command: ${CHARLY_BIN} box inspect ai-toolkit-cdi
+                command: |
+                    set -eu
+                    list=$(${CHARLY_BIN} volume list check-cachyos-ai-toolkit-pod)
+                    echo "$list"
+                    echo "$list" | grep -q 'charly-shared-ai-toolkit-cdi-cache'
+                    echo "$list" | grep -q 'charly-shared-ai-toolkit-cdi-shared-loras'
+                    echo "$list" | grep -q '(shared)'
+                    echo AI-TOOLKIT-STORES-SHARED-OK
             - check: the shared LoRA shelf is realized as ONE box-wide named volume — `charly volume list` reports charly-shared-ai-toolkit-cdi-shared-loras with the (shared) marker, and the container can write into /workspace/shared-loras
               id: ai-toolkit-loras-mounted
               context:
