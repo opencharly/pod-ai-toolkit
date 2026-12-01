@@ -480,8 +480,10 @@ check-cachyos-ai-toolkit-pod:
                 in_container: false
                 command: |
                     set -eu
-                    ${CHARLY_BIN} volume list check-cachyos-ai-toolkit-pod | grep -q 'charly-shared-ai-toolkit-cdi-shared-loras'
-                    ${CHARLY_BIN} volume list check-cachyos-ai-toolkit-pod | grep -q '(shared)'
+                    list=$(${CHARLY_BIN} volume list check-cachyos-ai-toolkit-pod)
+                    echo "$list"
+                    echo "$list" | grep -q 'charly-shared-ai-toolkit-cdi-shared-loras'
+                    echo "$list" | grep -q '(shared)'
                     ${CHARLY_BIN} cmd check-cachyos-ai-toolkit-pod "echo ok > /workspace/shared-loras/.charly-probe && cat /workspace/shared-loras/.charly-probe"
                     echo AI-TOOLKIT-LORAS-MOUNTED-OK
             - check: both supervised services reach RUNNING — the UI server and the job worker
