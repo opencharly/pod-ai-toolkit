@@ -463,19 +463,24 @@ check-cachyos-ai-toolkit-pod:
                 - runtime
               exit_status: 0
               stdout:
-                - contains: charly-shared-ai-toolkit-cdi-cache
-                - contains: charly-shared-ai-toolkit-cdi-shared-loras
-                - contains: (shared)
+                - contains: charly-shared-ai-toolkit-cdi-cache=/home/user/.cache
+                - contains: charly-shared-ai-toolkit-cdi-shared-loras=/workspace/shared-loras
                 - contains: AI-TOOLKIT-STORES-SHARED-OK
               command:
                 in_container: false
+                # A READ-ONLY probe of the running deployment's own mounts (the same artifact class
+                # as an image-label inspect; it operates nothing). `volume list` alone cannot
+                # discriminate: it reports every box-shared volume PRESENT in the engine, so a
+                # stale shared volume left by an earlier run keeps it green even when the
+                # declaration is gone (measured: the mutated-tree run passed). The mount pair
+                # binds name->destination for THIS container, and a deployment without the
+                # declaration mounts the per-deploy name instead.
                 command: |
                     set -eu
-                    list=$(${CHARLY_BIN} volume list check-cachyos-ai-toolkit-pod)
-                    echo "$list"
-                    echo "$list" | grep -q 'charly-shared-ai-toolkit-cdi-cache'
-                    echo "$list" | grep -q 'charly-shared-ai-toolkit-cdi-shared-loras'
-                    echo "$list" | grep -q '(shared)'
+                    mounts=$(podman inspect charly-check-cachyos-ai-toolkit-pod --format '{{range .Mounts}}{{.Name}}={{.Destination}}{{"\n"}}{{end}}')
+                    echo "$mounts"
+                    echo "$mounts" | grep -q '^charly-shared-ai-toolkit-cdi-cache=/home/user/.cache$'
+                    echo "$mounts" | grep -q '^charly-shared-ai-toolkit-cdi-shared-loras=/workspace/shared-loras$'
                     echo AI-TOOLKIT-STORES-SHARED-OK
             - check: the shared LoRA shelf is realized as ONE box-wide named volume — `charly volume list` reports charly-shared-ai-toolkit-cdi-shared-loras with the (shared) marker, and the container can write into /workspace/shared-loras
               id: ai-toolkit-loras-mounted
