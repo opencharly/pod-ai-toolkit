@@ -457,7 +457,7 @@ check-cachyos-ai-toolkit-pod:
         description: Sole proof the CachyOS GPU AI Toolkit training pod composes and serves on the Arch CUDA base. Builds and deploys the ai-toolkit-cdi pod and runs the inherited candy + dbus baked checks AND the shipping candy's own contract — the pinned upstream COMMIT (ai-toolkit publishes no tags), PyTorch seeing the real GPU, the diffusers revision carrying ZImagePipeline, the Z-Image model handler reporting arch=zimage, both supervised services (the UI server and its job worker) reaching RUNNING, the state tree spliced into the volume by symlink, and the shared LoRA shelf existing at the path pod-comfyui mounts as its models/loras.
         requires_shared: [nvidia-gpu]
         plan:
-            - check: "BOTH storages are realized as their OWN box-wide named volume — `charly volume list` reports charly-shared-ai-toolkit-cdi-cache AND charly-shared-ai-toolkit-cdi-shared-loras with the (shared) marker, so dropping either declaration leaves that volume's per-deploy name and this FAILS"
+            - check: "BOTH storages are mounted from their OWN box-wide named volume — the running deployment's mounts carry charly-shared-ai-toolkit-cdi-cache=/home/user/.cache AND charly-shared-ai-toolkit-cdi-shared-loras=/workspace/shared-loras, so dropping either declaration leaves that mount's per-deploy name and this FAILS"
               id: ai-toolkit-stores-shared
               context:
                 - runtime
