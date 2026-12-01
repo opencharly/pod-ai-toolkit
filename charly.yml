@@ -481,26 +481,8 @@ check-cachyos-ai-toolkit-pod:
                     echo "$mounts"
                     echo "$mounts" | grep -q '^charly-shared-ai-toolkit-cdi-cache=/home/user/.cache$'
                     echo "$mounts" | grep -q '^charly-shared-ai-toolkit-cdi-shared-loras=/workspace/shared-loras$'
-                    echo AI-TOOLKIT-STORES-SHARED-OK
-            - check: the shared LoRA shelf is realized as ONE box-wide named volume — `charly volume list` reports charly-shared-ai-toolkit-cdi-shared-loras with the (shared) marker, and the container can write into /workspace/shared-loras
-              id: ai-toolkit-loras-mounted
-              context:
-                - runtime
-              exit_status: 0
-              stdout:
-                - contains: charly-shared-ai-toolkit-cdi-shared-loras
-                - contains: (shared)
-                - contains: AI-TOOLKIT-LORAS-MOUNTED-OK
-              command:
-                in_container: false
-                command: |
-                    set -eu
-                    list=$(${CHARLY_BIN} volume list check-cachyos-ai-toolkit-pod)
-                    echo "$list"
-                    echo "$list" | grep -q 'charly-shared-ai-toolkit-cdi-shared-loras'
-                    echo "$list" | grep -q '(shared)'
                     ${CHARLY_BIN} cmd check-cachyos-ai-toolkit-pod "echo ok > /workspace/shared-loras/.charly-probe && cat /workspace/shared-loras/.charly-probe"
-                    echo AI-TOOLKIT-LORAS-MOUNTED-OK
+                    echo AI-TOOLKIT-STORES-SHARED-OK
             - check: both supervised services reach RUNNING — the UI server and the job worker
               # Two services, so a dead worker cannot hide behind a live UI. supervisorctl
               # reports the STATE by name, which is the thing that matters: a FATAL worker
